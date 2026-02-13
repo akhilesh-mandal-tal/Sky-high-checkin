@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: skyhigh-checkin
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/skyhigh_checkin
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+  sql:
+    init:
+      mode: always
+server:
+  port: 8080
+skyhigh:
+  hold:
+    ttl-seconds: 120
+  rate-limit:
+    seat-map:
+      max-requests: 30
+      window-seconds: 1

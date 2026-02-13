@@ -1,0 +1,312 @@
+openapi: 3.0.3
+info:
+  title: SkyHigh Core Digital Check-In API
+  version: 1.0.0-mvp
+  description: >
+    MVP API for seat lifecycle, hold expiry, check-in session handling, waitlist,
+    and mocked baggage/payment integration.
+servers:
+  - url: http://localhost:8080
+paths:
+  /flights/{flightId}/seats:
+    get:
+      summary: Browse seat map
+      parameters:
+        - name: flightId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Seat map fetched
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowseSeatMapResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /flights/{flightId}/seats/{seatNumber}/hold:
+    post:
+      summary: Hold seat
+      parameters:
+        - name: flightId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: seatNumber
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HoldSeatRequest'
+      responses:
+        '200':
+          description: Seat held
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HoldSeatResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /checkin/{sessionId}/confirm:
+    post:
+      summary: Confirm held seat
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Seat confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmSeatResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /checkin/{sessionId}/cancel:
+    post:
+      summary: Cancel confirmed check-in and release seat
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Cancellation processed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelCheckInResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+  /checkin/{sessionId}/baggage:
+    post:
+      summary: Add baggage and evaluate fee
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddBaggageRequest'
+      responses:
+        '200':
+          description: Baggage evaluated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddBaggageResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /checkin/{sessionId}/payment:
+    post:
+      summary: Pay excess baggage fee (mocked)
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayBaggageFeeRequest'
+      responses:
+        '200':
+          description: Payment attempted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayBaggageFeeResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /flights/{flightId}/waitlist:
+    post:
+      summary: Join seat waitlist
+      parameters:
+        - name: flightId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JoinWaitlistRequest'
+      responses:
+        '200':
+          description: Waitlist join processed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinWaitlistResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+components:
+  schemas:
+    BrowseSeatMapResponse:
+      type: object
+      properties:
+        flightId: { type: integer, format: int64 }
+        seats:
+          type: array
+          items:
+            type: object
+            properties:
+              seatNumber: { type: string }
+              seatState:
+                type: string
+                enum: [AVAILABLE, HELD, CONFIRMED]
+              holdExpiresAt:
+                type: string
+                format: date-time
+                nullable: true
+            required: [seatNumber, seatState]
+      required: [flightId, seats]
+    HoldSeatRequest:
+      type: object
+      properties:
+        passengerId: { type: string }
+      required: [passengerId]
+    HoldSeatResponse:
+      type: object
+      properties:
+        sessionId: { type: integer, format: int64 }
+        flightId: { type: integer, format: int64 }
+        seatNumber: { type: string }
+        state:
+          type: string
+          enum: [HELD]
+        holdExpiresAt: { type: string, format: date-time }
+        sessionState:
+          type: string
+          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED]
+      required: [sessionId, flightId, seatNumber, state, holdExpiresAt, sessionState]
+    ConfirmSeatResponse:
+      type: object
+      properties:
+        sessionId: { type: integer, format: int64 }
+        seatState:
+          type: string
+          enum: [CONFIRMED]
+        sessionState:
+          type: string
+          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED]
+        message: { type: string }
+      required: [sessionId, seatState, sessionState, message]
+    CancelCheckInResponse:
+      type: object
+      properties:
+        sessionId: { type: integer, format: int64 }
+        releasedSeatNumber:
+          type: string
+          nullable: true
+        seatState:
+          type: string
+          enum: [AVAILABLE]
+        sessionState:
+          type: string
+          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED]
+        message: { type: string }
+      required: [sessionId, seatState, sessionState, message]
+    AddBaggageRequest:
+      type: object
+      properties:
+        weightKg: { type: integer, minimum: 0 }
+      required: [weightKg]
+    AddBaggageResponse:
+      type: object
+      properties:
+        sessionId: { type: integer, format: int64 }
+        weightKg: { type: integer }
+        excessKg: { type: integer }
+        feeInr: { type: integer }
+        sessionState:
+          type: string
+          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED]
+      required: [sessionId, weightKg, excessKg, feeInr, sessionState]
+    PayBaggageFeeRequest:
+      type: object
+      properties:
+        paymentMethod: { type: string }
+      required: [paymentMethod]
+    PayBaggageFeeResponse:
+      type: object
+      properties:
+        sessionId: { type: integer, format: int64 }
+        paymentStatus:
+          type: string
+          enum: [SUCCESS, FAILED]
+        paymentId:
+          type: string
+          nullable: true
+        sessionState:
+          type: string
+          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED]
+        message: { type: string }
+      required: [sessionId, paymentStatus, sessionState, message]
+    JoinWaitlistRequest:
+      type: object
+      properties:
+        seatNumber: { type: string }
+        sessionId: { type: integer, format: int64 }
+      required: [seatNumber, sessionId]
+    JoinWaitlistResponse:
+      type: object
+      properties:
+        waitlistEntryId: { type: integer, format: int64 }
+        sessionId: { type: integer, format: int64 }
+        flightId: { type: integer, format: int64 }
+        seatNumber: { type: string }
+        waitlistStatus:
+          type: string
+          enum: [ACTIVE, ASSIGNED, CANCELLED]
+        message: { type: string }
+      required: [waitlistEntryId, sessionId, flightId, seatNumber, waitlistStatus, message]
+    ApiError:
+      type: object
+      properties:
+        errorCode: { type: string }
+        message: { type: string }
+        timestamp: { type: string, format: date-time }
+      required: [errorCode, message, timestamp]
+  responses:
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Conflict:
+      description: Conflict or invalid state transition
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Gone:
+      description: Hold expired
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    UnprocessableEntity:
+      description: Business precondition failed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    TooManyRequests:
+      description: Rate limited
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
