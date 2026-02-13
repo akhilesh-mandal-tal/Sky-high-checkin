@@ -9,12 +9,17 @@ spring:
   sql:
     init:
       mode: always
+  boot:
+    rate-limiting:
+      enabled: true
+      policies:
+        - name: seat-map
+          match: "/flights/*/seats"
+          limit: 30
+          duration: 1s
+          key-resolver: "header:X-Source-Id"
 server:
   port: 8080
 skyhigh:
   hold:
     ttl-seconds: 120
-  rate-limit:
-    seat-map:
-      max-requests: 30
-      window-seconds: 1

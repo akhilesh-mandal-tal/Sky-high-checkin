@@ -70,7 +70,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '410': { $ref: '#/components/responses/Gone' }
-        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
   /checkin/{sessionId}/cancel:
     post:
       summary: Cancel confirmed check-in and release seat
@@ -132,7 +132,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/PayBaggageFeeResponse'
         '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
   /flights/{flightId}/waitlist:
     post:
       summary: Join seat waitlist
@@ -300,8 +300,8 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
-    UnprocessableEntity:
-      description: Business precondition failed
+    UnprocessableContent:
+      description: Business precondition failed (Unprocessable Content)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
