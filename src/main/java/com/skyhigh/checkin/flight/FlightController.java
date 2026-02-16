@@ -1,4 +1,4 @@
-package com.skyhigh.checkin.seat;
+package com.skyhigh.checkin.flight;
 
 import com.skyhigh.checkin.seat.api.BrowseSeatMapResponse;
 import com.skyhigh.checkin.seat.api.HoldSeatResponse;
@@ -11,24 +11,24 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/flights")
-public class SeatController {
+public class FlightController {
     private final CheckInService checkInService;
 
-    public SeatController(CheckInService checkInService) {
+    public FlightController(CheckInService checkInService) {
         this.checkInService = checkInService;
     }
 
-    @GetMapping("/{flightId}/passengers/{passengerId}/seats")
-    public BrowseSeatMapResponse browseSeatMap(@PathVariable long flightId, @PathVariable String passengerId) {
-        return checkInService.browseSeatMap(flightId, passengerId);
+    @GetMapping("/{flightId}/seats")
+    public BrowseSeatMapResponse browseSeatMap(@PathVariable long flightId) {
+        return checkInService.browseSeatMap(flightId);
     }
 
-    @PostMapping("/{flightId}/passengers/{passengerId}/seats/{seatNumber}/hold")
+    @PostMapping("/{flightId}/sessions/{sessionId}/seats/{seatNumber}/hold")
     public HoldSeatResponse holdSeat(
             @PathVariable long flightId,
-            @PathVariable String passengerId,
+            @PathVariable long sessionId,
             @PathVariable String seatNumber
     ) {
-        return checkInService.holdSeat(flightId, seatNumber, passengerId);
+        return checkInService.holdSeat(sessionId, flightId, seatNumber);
     }
 }

@@ -18,16 +18,23 @@ public class CheckInSessionRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public long createOrGet(long flightId, String passengerId) {
+    public Optional<CheckInSession> findByBookingId(String bookingId) {
+        return jdbcTemplate.query(
+                "SELECT * FROM checkin_sessions WHERE booking_id = ?",
+                mapper,
+                bookingId
+        ).stream().findFirst();
+    }
+
+    public long createSession(String bookingId, long flightId, String passengerId) {
         return jdbcTemplate.queryForObject(
                 """
-                INSERT INTO checkin_sessions (flight_id, passenger_id, status)
-                VALUES (?, ?, 'IN_PROGRESS')
-                ON CONFLICT (flight_id, passenger_id)
-                DO UPDATE SET updated_at = NOW()
+                INSERT INTO checkin_sessions (booking_id, flight_id, passenger_id, status)
+                VALUES (?, ?, ?, 'IN_PROGRESS')
                 RETURNING id
                 """,
                 Long.class,
+                bookingId,
                 flightId,
                 passengerId
         );
@@ -90,6 +97,7 @@ public class CheckInSessionRepository {
     private CheckInSession mapRow(ResultSet rs, int rowNum) throws SQLException {
         return CheckInSession.builder()
                 .id(rs.getLong("id"))
+                .bookingId(rs.getString("booking_id"))
                 .flightId(rs.getLong("flight_id"))
                 .passengerId(rs.getString("passenger_id"))
                 .status(SessionStatus.valueOf(rs.getString("status")))

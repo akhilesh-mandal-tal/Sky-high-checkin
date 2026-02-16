@@ -14,6 +14,7 @@ CREATE TABLE flights (
 CREATE TABLE checkin_sessions (
     id BIGSERIAL PRIMARY KEY,
     flight_id BIGINT NOT NULL REFERENCES flights(id),
+    booking_id VARCHAR(128) NOT NULL UNIQUE,
     passenger_id VARCHAR(128) NOT NULL,
     status VARCHAR(32) NOT NULL,
     baggage_weight_kg INTEGER,
@@ -21,8 +22,7 @@ CREATE TABLE checkin_sessions (
     payment_id VARCHAR(128),
     failure_reason VARCHAR(256),
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-    UNIQUE (flight_id, passenger_id)
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE seats (

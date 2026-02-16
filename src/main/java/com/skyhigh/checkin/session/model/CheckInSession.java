@@ -2,6 +2,7 @@ package com.skyhigh.checkin.session.model;
 
 public record CheckInSession(
         long id,
+        String bookingId,
         long flightId,
         String passengerId,
         SessionStatus status,
@@ -11,6 +12,9 @@ public record CheckInSession(
         String failureReason
 ) {
     public CheckInSession {
+        if (bookingId == null || bookingId.isBlank()) {
+            throw new IllegalArgumentException("bookingId is required");
+        }
         if (passengerId == null || passengerId.isBlank()) {
             throw new IllegalArgumentException("passengerId is required");
         }
@@ -25,6 +29,7 @@ public record CheckInSession(
 
     public static final class Builder {
         private long id;
+        private String bookingId;
         private long flightId;
         private String passengerId;
         private SessionStatus status;
@@ -35,6 +40,11 @@ public record CheckInSession(
 
         public Builder id(long id) {
             this.id = id;
+            return this;
+        }
+
+        public Builder bookingId(String bookingId) {
+            this.bookingId = bookingId;
             return this;
         }
 
@@ -74,7 +84,7 @@ public record CheckInSession(
         }
 
         public CheckInSession build() {
-            return new CheckInSession(id, flightId, passengerId, status, baggageWeightKg, excessFeeInr, paymentId, failureReason);
+            return new CheckInSession(id, bookingId, flightId, passengerId, status, baggageWeightKg, excessFeeInr, paymentId, failureReason);
         }
     }
 }

@@ -8,7 +8,42 @@ info:
 servers:
   - url: http://localhost:8080
 paths:
-  /flights/{flightId}/passengers/{passengerId}/seats:
+  /checkin/session:
+    post:
+      summary: Create or retrieve a check-in session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSessionRequest'
+      responses:
+        '200':
+          description: Session created or retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateSessionResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /checkin/{sessionId}:
+    get:
+      summary: Get check-in session details
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Check-in session details fetched
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckInSessionDetailsResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /flights/{flightId}/seats:
     get:
       summary: Browse seat map
       parameters:
@@ -16,10 +51,6 @@ paths:
           in: path
           required: true
           schema: { type: integer, format: int64 }
-        - name: passengerId
-          in: path
-          required: true
-          schema: { type: string }
       responses:
         '200':
           description: Seat map fetched
@@ -29,7 +60,7 @@ paths:
                 $ref: '#/components/schemas/BrowseSeatMapResponse'
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
-  /flights/{flightId}/passengers/{passengerId}/seats/{seatNumber}/hold:
+  /flights/{flightId}/sessions/{sessionId}/seats/{seatNumber}/hold:
     post:
       summary: Hold seat
       parameters:
@@ -37,10 +68,10 @@ paths:
           in: path
           required: true
           schema: { type: integer, format: int64 }
-        - name: passengerId
+        - name: sessionId
           in: path
           required: true
-          schema: { type: string }
+          schema: { type: integer, format: int64 }
         - name: seatNumber
           in: path
           required: true
@@ -222,6 +253,30 @@ components:
       properties:
         weightKg: { type: integer, minimum: 0 }
       required: [weightKg]
+    CheckInSessionDetailsResponse:
+      type: object
+      properties:
+        sessionId: { type: integer, format: int64 }
+        flightId: { type: integer, format: int64 }
+        passengerId: { type: string }
+        sessionStatus:
+          type: string
+          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED, CANCELLED]
+        baggage:
+          $ref: '#/components/schemas/BaggageDetails'
+        amountDueInr:
+          type: integer
+          format: int32
+          nullable: true
+          description: Only present if sessionStatus is WAITING_FOR_PAYMENT
+      required: [sessionId, flightId, passengerId, sessionStatus]
+    BaggageDetails:
+      type: object
+      properties:
+        weightKg: { type: integer, format: int32, nullable: true }
+        excessKg: { type: integer, format: int32, nullable: true }
+        feeInr: { type: integer, format: int32, nullable: true }
+      required: []
     AddBaggageResponse:
       type: object
       properties:
@@ -259,6 +314,28 @@ components:
         seatNumber: { type: string }
         sessionId: { type: integer, format: int64 }
       required: [seatNumber, sessionId]
+    CreateSessionRequest:
+      type: object
+      properties:
+        bookingId:
+          type: string
+          description: The booking identifier.
+        flightId:
+          type: integer
+          format: int64
+          description: The flight identifier.
+        passengerId:
+          type: string
+          description: The passenger identifier.
+      required: [bookingId, flightId, passengerId]
+    CreateSessionResponse:
+      type: object
+      properties:
+        sessionId:
+          type: integer
+          format: int64
+          description: The ID of the created or retrieved session.
+      required: [sessionId]
     JoinWaitlistResponse:
       type: object
       properties:
@@ -301,6 +378,11 @@ components:
           schema: { $ref: '#/components/schemas/ApiError' }
     TooManyRequests:
       description: Rate limited
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    BadRequest:
+      description: Bad Request
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }

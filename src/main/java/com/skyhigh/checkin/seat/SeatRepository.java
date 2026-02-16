@@ -222,6 +222,18 @@ public class SeatRepository {
         );
     }
 
+    public int updateHoldExpiry(long seatId, OffsetDateTime holdExpiresAt) {
+        return jdbcTemplate.update(
+                """
+                UPDATE seats
+                SET hold_expires_at = ?, updated_at = NOW()
+                WHERE id = ?
+                """,
+                holdExpiresAt,
+                seatId
+        );
+    }
+
     private Seat mapRow(ResultSet rs, int rowNum) throws SQLException {
         return Seat.builder()
                 .id(rs.getLong("id"))

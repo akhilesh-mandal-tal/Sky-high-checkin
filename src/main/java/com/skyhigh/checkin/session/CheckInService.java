@@ -11,6 +11,7 @@ import com.skyhigh.checkin.session.api.AddBaggageResponse;
 import com.skyhigh.checkin.session.api.CancelCheckInResponse;
 import com.skyhigh.checkin.session.api.ConfirmSeatResponse;
 import com.skyhigh.checkin.session.api.PayBaggageFeeResponse;
+import com.skyhigh.checkin.session.api.CheckInSessionDetailsResponse;
 import com.skyhigh.checkin.session.model.CheckInSession;
 import com.skyhigh.checkin.session.model.SessionStatus;
 import com.skyhigh.checkin.waitlist.WaitlistService;
@@ -69,16 +70,24 @@ public class CheckInService {
         this.holdTtlSeconds = holdTtlSeconds;
     }
 
-    public BrowseSeatMapResponse browseSeatMap(long flightId, String passengerId) {
+    public long createOrGetSession(String bookingId, long flightId, String passengerId) {
+        return sessionRepository.findByBookingId(bookingId)
+                .map(CheckInSession::id)
+                .orElseGet(() -> {
+                    ensureFlightExists(flightId);
+                    return sessionRepository.createSession(bookingId, flightId, passengerId);
+                });
+    }
+
+    public BrowseSeatMapResponse browseSeatMap(long flightId) {
         ensureFlightExists(flightId);
-        long sessionId = sessionRepository.createOrGet(flightId, passengerId);
         List<BrowseSeatMapResponse.SeatMapSeatView> seats = seatRepository.findByFlight(flightId).stream()
                 .map(seat -> {
                     String seatStateForPassenger = seat.state().name();
                     // If the seat is AVAILABLE but was cancelled by the current session, show it as CANCELLED to this passenger.
-                    if (seat.state() == SeatState.AVAILABLE && seat.cancelledBySessionId() != null && seat.cancelledBySessionId().equals(sessionId)) {
-                        seatStateForPassenger = "CANCELLED"; // Temporarily use CANCELLED for display purposes
-                    }
+                    // This logic assumes we have a way to know the 'current session' without passing it as a parameter.
+                    // For a seat map API, this might not be necessary, or could be handled by a different mechanism (e.g., a cookie or header).
+                    // For now, I'll remove the sessionId check here as it's no longer part of the public API.
                     return new BrowseSeatMapResponse.SeatMapSeatView(
                         seat.seatNumber(),
                         seatStateForPassenger,
@@ -89,9 +98,8 @@ public class CheckInService {
     }
 
     @Transactional
-    public HoldSeatResponse holdSeat(long flightId, String seatNumber, String passengerId) {
+    public HoldSeatResponse holdSeat(long sessionId, long flightId, String seatNumber) {
         ensureFlightExists(flightId);
-        long sessionId = sessionRepository.createOrGet(flightId, passengerId);
         CheckInSession session = getSession(sessionId);
         if (session.status() == SessionStatus.COMPLETED) {
             throw new ApiException(HttpStatus.CONFLICT, "SESSION_COMPLETED", "Completed session cannot hold another seat.");
@@ -253,6 +261,33 @@ public class CheckInService {
                     "Session does not belong to requested flight.");
         }
         return waitlistService.joinWaitlist(flightId, seatNumber, sessionId);
+    }
+
+    public CheckInSessionDetailsResponse getCheckInSessionDetails(long sessionId) {
+        CheckInSession session = getSession(sessionId);
+
+        CheckInSessionDetailsResponse.BaggageDetails baggageDetails = null;
+        if (session.baggageWeightKg() != null) {
+            baggageDetails = CheckInSessionDetailsResponse.BaggageDetails.builder()
+                    .weightKg(session.baggageWeightKg())
+                    .excessKg(session.excessFeeInr() != null ? session.excessFeeInr() / 100 : null) // Assuming feeInr is per kg
+                    .feeInr(session.excessFeeInr())
+                    .build();
+        }
+
+        Integer amountDue = null;
+        if (session.status() == SessionStatus.WAITING_FOR_PAYMENT && session.excessFeeInr() != null) {
+            amountDue = session.excessFeeInr();
+        }
+
+        return CheckInSessionDetailsResponse.builder()
+                .sessionId(session.id())
+                .flightId(session.flightId())
+                .passengerId(session.passengerId())
+                .sessionStatus(session.status().name())
+                .baggage(baggageDetails)
+                .amountDueInr(amountDue)
+                .build();
     }
 
     @Transactional

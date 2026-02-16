@@ -2,10 +2,10 @@ INSERT INTO flights (id, code, departure_time, checkin_open, checkin_close)
 VALUES
     (1, 'SH101', NOW() + INTERVAL '8 hours', NOW() - INTERVAL '1 hour', NOW() + INTERVAL '6 hours');
 
-INSERT INTO checkin_sessions (id, flight_id, passenger_id, status)
+INSERT INTO checkin_sessions (id, flight_id, booking_id, passenger_id, status)
 VALUES
-    (1, 1, 'seed-passenger-1', 'IN_PROGRESS'),
-    (2, 1, 'seed-passenger-2', 'IN_PROGRESS');
+    (1, 1, 'BOOKING-SH101-P1', 'seed-passenger-1', 'IN_PROGRESS'),
+    (2, 1, 'BOOKING-SH101-P2', 'seed-passenger-2', 'IN_PROGRESS');
 
 INSERT INTO seats (flight_id, seat_number, state)
 VALUES
