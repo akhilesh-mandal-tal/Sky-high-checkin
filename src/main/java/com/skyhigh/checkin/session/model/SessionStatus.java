@@ -4,5 +4,6 @@ public enum SessionStatus {
     IN_PROGRESS,
     WAITING_FOR_PAYMENT,
     COMPLETED,
-    FAILED
+    FAILED,
+    CANCELLED
 }

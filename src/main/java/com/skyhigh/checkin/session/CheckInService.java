@@ -69,14 +69,21 @@ public class CheckInService {
         this.holdTtlSeconds = holdTtlSeconds;
     }
 
-    public BrowseSeatMapResponse browseSeatMap(long flightId) {
+    public BrowseSeatMapResponse browseSeatMap(long flightId, String passengerId) {
         ensureFlightExists(flightId);
+        long sessionId = sessionRepository.createOrGet(flightId, passengerId);
         List<BrowseSeatMapResponse.SeatMapSeatView> seats = seatRepository.findByFlight(flightId).stream()
-                .map(seat -> new BrowseSeatMapResponse.SeatMapSeatView(
+                .map(seat -> {
+                    String seatStateForPassenger = seat.state().name();
+                    // If the seat is AVAILABLE but was cancelled by the current session, show it as CANCELLED to this passenger.
+                    if (seat.state() == SeatState.AVAILABLE && seat.cancelledBySessionId() != null && seat.cancelledBySessionId().equals(sessionId)) {
+                        seatStateForPassenger = "CANCELLED"; // Temporarily use CANCELLED for display purposes
+                    }
+                    return new BrowseSeatMapResponse.SeatMapSeatView(
                         seat.seatNumber(),
-                        seat.state().name(),
+                        seatStateForPassenger,
                         seat.holdExpiresAt()
-                ))
+                );})
                 .toList();
         return new BrowseSeatMapResponse(flightId, seats);
     }
@@ -88,6 +95,12 @@ public class CheckInService {
         CheckInSession session = getSession(sessionId);
         if (session.status() == SessionStatus.COMPLETED) {
             throw new ApiException(HttpStatus.CONFLICT, "SESSION_COMPLETED", "Completed session cannot hold another seat.");
+        }
+
+        // Check if the seat was previously cancelled by this session
+        Seat targetSeat = seatRepository.findByFlightAndSeatNumber(flightId, seatNumber).orElse(null);
+        if (targetSeat != null && targetSeat.state() == SeatState.AVAILABLE && targetSeat.cancelledBySessionId() != null && targetSeat.cancelledBySessionId().equals(sessionId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "SEAT_CANCELLED", "This session has previously cancelled a seat. A new booking is required to hold a seat.");
         }
 
         OffsetDateTime now = OffsetDateTime.now(clock);
@@ -128,6 +141,20 @@ public class CheckInService {
     @Transactional
     public ConfirmSeatResponse confirmSeat(long sessionId) {
         CheckInSession session = getSession(sessionId);
+
+        // Idempotency: If already completed, return success
+        if (session.status() == SessionStatus.COMPLETED) {
+            Seat confirmedSeat = seatRepository.findByConfirmedSessionId(sessionId).orElse(null);
+            if (confirmedSeat != null) {
+                return ConfirmSeatResponse.builder()
+                        .sessionId(sessionId)
+                        .seatState(SeatState.CONFIRMED.name())
+                        .sessionState(SessionStatus.COMPLETED.name())
+                        .message("Seat already confirmed.")
+                        .build();
+            }
+        }
+
         if (session.status() == SessionStatus.WAITING_FOR_PAYMENT) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "PAYMENT_REQUIRED", "Complete baggage payment before confirmation.");
         }
@@ -157,20 +184,50 @@ public class CheckInService {
     @Transactional
     public CancelCheckInResponse cancelCheckIn(long sessionId) {
         CheckInSession session = getSession(sessionId);
+        String cancelledSeatNumber = null; // Initialize to null
+
+        // Idempotency: If already cancelled, return success
+        if (session.status() == SessionStatus.CANCELLED) {
+            // Try to find the seat that was previously confirmed AND then cancelled by this session.
+            Seat previouslyConfirmedButCancelledSeat = seatRepository.findByConfirmedSessionId(sessionId).orElse(null);
+            if (previouslyConfirmedButCancelledSeat != null && previouslyConfirmedButCancelledSeat.cancelledBySessionId() != null && previouslyConfirmedButCancelledSeat.cancelledBySessionId().equals(sessionId)) {
+                cancelledSeatNumber = previouslyConfirmedButCancelledSeat.seatNumber();
+            } else {
+                // If not found as a previously confirmed seat, try to find a previously held and then cancelled seat.
+                Seat previouslyHeldAndCancelledSeat = seatRepository.findByCancelledSessionId(sessionId).orElse(null);
+                if (previouslyHeldAndCancelledSeat != null) {
+                    cancelledSeatNumber = previouslyHeldAndCancelledSeat.seatNumber();
+                }
+            }
+            return CancelCheckInResponse.builder()
+                    .sessionId(sessionId)
+                    .cancelledSeatNumber(cancelledSeatNumber)
+                    .cancellationStatus("SUCCESS")
+                    .message("Session already cancelled.")
+                    .build();
+        }
+
         Seat confirmedSeat = seatRepository.findByConfirmedSessionId(sessionId).orElse(null);
-        String releasedSeatNumber = null;
+        Seat heldSeat = seatRepository.findByHeldSessionId(sessionId).orElse(null);
+        String cancellationStatus = "FAILED"; // Default to FAILED
+
         if (confirmedSeat != null) {
             seatRepository.releaseConfirmedSeat(sessionId);
-            releasedSeatNumber = confirmedSeat.seatNumber();
+            cancelledSeatNumber = confirmedSeat.seatNumber();
             waitlistService.assignFromWaitlist(confirmedSeat.flightId(), confirmedSeat.seatNumber());
+            cancellationStatus = "SUCCESS"; // Set to SUCCESS if a seat was cancelled
+        } else if (heldSeat != null) {
+            seatRepository.releaseHeldSeatAndMarkCancelled(heldSeat.id(), sessionId); // New method
+            cancelledSeatNumber = heldSeat.seatNumber();
+            cancellationStatus = "SUCCESS"; // Set to SUCCESS if a seat was cancelled
         }
         waitlistService.cancelActiveBySession(sessionId);
-        sessionRepository.updateStatus(session.id(), SessionStatus.IN_PROGRESS);
+        sessionRepository.updateStatus(session.id(), SessionStatus.CANCELLED); // Set session status to CANCELLED
+
         return CancelCheckInResponse.builder()
                 .sessionId(sessionId)
-                .releasedSeatNumber(releasedSeatNumber)
-                .seatState(SeatState.AVAILABLE.name())
-                .sessionState(SessionStatus.IN_PROGRESS.name())
+                .cancelledSeatNumber(cancelledSeatNumber)
+                .cancellationStatus(cancellationStatus)
                 .message("Cancellation processed.")
                 .build();
     }

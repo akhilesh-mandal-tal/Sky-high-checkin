@@ -8,7 +8,7 @@ info:
 servers:
   - url: http://localhost:8080
 paths:
-  /flights/{flightId}/seats:
+  /flights/{flightId}/passengers/{passengerId}/seats:
     get:
       summary: Browse seat map
       parameters:
@@ -16,6 +16,10 @@ paths:
           in: path
           required: true
           schema: { type: integer, format: int64 }
+        - name: passengerId
+          in: path
+          required: true
+          schema: { type: string }
       responses:
         '200':
           description: Seat map fetched
@@ -25,7 +29,7 @@ paths:
                 $ref: '#/components/schemas/BrowseSeatMapResponse'
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
-  /flights/{flightId}/seats/{seatNumber}/hold:
+  /flights/{flightId}/passengers/{passengerId}/seats/{seatNumber}/hold:
     post:
       summary: Hold seat
       parameters:
@@ -33,16 +37,14 @@ paths:
           in: path
           required: true
           schema: { type: integer, format: int64 }
+        - name: passengerId
+          in: path
+          required: true
+          schema: { type: string }
         - name: seatNumber
           in: path
           required: true
           schema: { type: string }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/HoldSeatRequest'
       responses:
         '200':
           description: Seat held
@@ -177,11 +179,6 @@ components:
                 nullable: true
             required: [seatNumber, seatState]
       required: [flightId, seats]
-    HoldSeatRequest:
-      type: object
-      properties:
-        passengerId: { type: string }
-      required: [passengerId]
     HoldSeatResponse:
       type: object
       properties:
@@ -194,7 +191,7 @@ components:
         holdExpiresAt: { type: string, format: date-time }
         sessionState:
           type: string
-          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED]
+          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED, CANCELLED]
       required: [sessionId, flightId, seatNumber, state, holdExpiresAt, sessionState]
     ConfirmSeatResponse:
       type: object
@@ -205,24 +202,21 @@ components:
           enum: [CONFIRMED]
         sessionState:
           type: string
-          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED]
+          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED, CANCELLED]
         message: { type: string }
       required: [sessionId, seatState, sessionState, message]
     CancelCheckInResponse:
       type: object
       properties:
         sessionId: { type: integer, format: int64 }
-        releasedSeatNumber:
+        cancelledSeatNumber:
           type: string
           nullable: true
-        seatState:
+        cancellationStatus:
           type: string
-          enum: [AVAILABLE]
-        sessionState:
-          type: string
-          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED]
+          enum: [SUCCESS, FAILED]
         message: { type: string }
-      required: [sessionId, seatState, sessionState, message]
+      required: [sessionId, cancellationStatus, message]
     AddBaggageRequest:
       type: object
       properties:
@@ -237,7 +231,7 @@ components:
         feeInr: { type: integer }
         sessionState:
           type: string
-          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED]
+          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED, CANCELLED]
       required: [sessionId, weightKg, excessKg, feeInr, sessionState]
     PayBaggageFeeRequest:
       type: object
@@ -256,7 +250,7 @@ components:
           nullable: true
         sessionState:
           type: string
-          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED]
+          enum: [IN_PROGRESS, WAITING_FOR_PAYMENT, COMPLETED, FAILED, CANCELLED]
         message: { type: string }
       required: [sessionId, paymentStatus, sessionState, message]
     JoinWaitlistRequest:

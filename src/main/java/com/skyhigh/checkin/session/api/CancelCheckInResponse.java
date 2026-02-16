@@ -2,9 +2,8 @@ package com.skyhigh.checkin.session.api;
 
 public record CancelCheckInResponse(
         long sessionId,
-        String releasedSeatNumber,
-        String seatState,
-        String sessionState,
+        String cancelledSeatNumber,
+        String cancellationStatus,
         String message
 ) {
     public static Builder builder() {
@@ -13,9 +12,8 @@ public record CancelCheckInResponse(
 
     public static final class Builder {
         private long sessionId;
-        private String releasedSeatNumber;
-        private String seatState;
-        private String sessionState;
+        private String cancelledSeatNumber;
+        private String cancellationStatus;
         private String message;
 
         public Builder sessionId(long sessionId) {
@@ -23,18 +21,13 @@ public record CancelCheckInResponse(
             return this;
         }
 
-        public Builder releasedSeatNumber(String releasedSeatNumber) {
-            this.releasedSeatNumber = releasedSeatNumber;
+        public Builder cancelledSeatNumber(String cancelledSeatNumber) {
+            this.cancelledSeatNumber = cancelledSeatNumber;
             return this;
         }
 
-        public Builder seatState(String seatState) {
-            this.seatState = seatState;
-            return this;
-        }
-
-        public Builder sessionState(String sessionState) {
-            this.sessionState = sessionState;
+        public Builder cancellationStatus(String cancellationStatus) {
+            this.cancellationStatus = cancellationStatus;
             return this;
         }
 
@@ -44,7 +37,7 @@ public record CancelCheckInResponse(
         }
 
         public CancelCheckInResponse build() {
-            return new CancelCheckInResponse(sessionId, releasedSeatNumber, seatState, sessionState, message);
+            return new CancelCheckInResponse(sessionId, cancelledSeatNumber, cancellationStatus, message);
         }
     }
 }

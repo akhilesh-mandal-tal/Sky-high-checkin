@@ -33,6 +33,7 @@ CREATE TABLE seats (
     held_by_session_id BIGINT REFERENCES checkin_sessions(id),
     hold_expires_at TIMESTAMP WITH TIME ZONE,
     confirmed_session_id BIGINT REFERENCES checkin_sessions(id),
+    cancelled_by_session_id BIGINT REFERENCES checkin_sessions(id),
     version BIGINT NOT NULL DEFAULT 0,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     UNIQUE (flight_id, seat_number)

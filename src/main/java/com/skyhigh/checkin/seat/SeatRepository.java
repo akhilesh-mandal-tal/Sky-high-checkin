@@ -53,6 +53,14 @@ public class SeatRepository {
         ).stream().findFirst();
     }
 
+    public Optional<Seat> findByCancelledSessionId(long sessionId) {
+        return jdbcTemplate.query(
+                "SELECT * FROM seats WHERE cancelled_by_session_id = ? AND state = 'AVAILABLE'",
+                mapper,
+                sessionId
+        ).stream().findFirst();
+    }
+
     public int holdSeatIfAvailableOrExpired(
             long flightId,
             String seatNumber,
@@ -74,13 +82,15 @@ public class SeatRepository {
                   AND (
                     state = 'AVAILABLE'
                     OR (state = 'HELD' AND hold_expires_at <= ?)
+                    OR (state = 'AVAILABLE' AND cancelled_by_session_id = ?)
                   )
                 """,
                 sessionId,
                 holdExpiresAt,
                 flightId,
                 seatNumber,
-                now
+                now,
+                sessionId
         );
     }
 
@@ -112,12 +122,14 @@ public class SeatRepository {
                     confirmed_session_id = NULL,
                     held_by_session_id = NULL,
                     hold_expires_at = NULL,
+                    cancelled_by_session_id = ?,
                     version = version + 1,
                     updated_at = NOW()
                 WHERE state = 'CONFIRMED'
                   AND confirmed_session_id = ?
                 """,
-                sessionId
+                sessionId, // For cancelled_by_session_id
+                sessionId  // For confirmed_session_id matching
         );
     }
 
@@ -134,6 +146,26 @@ public class SeatRepository {
                   AND state = 'HELD'
                   AND held_by_session_id = ?
                 """,
+                seatId,
+                sessionId
+        );
+    }
+
+    public int releaseHeldSeatAndMarkCancelled(long seatId, long sessionId) {
+        return jdbcTemplate.update(
+                """
+                UPDATE seats
+                SET state = 'AVAILABLE',
+                    held_by_session_id = NULL,
+                    hold_expires_at = NULL,
+                    cancelled_by_session_id = ?,
+                    version = version + 1,
+                    updated_at = NOW()
+                WHERE id = ?
+                  AND state = 'HELD'
+                  AND held_by_session_id = ?
+                """,
+                sessionId, // For cancelled_by_session_id
                 seatId,
                 sessionId
         );

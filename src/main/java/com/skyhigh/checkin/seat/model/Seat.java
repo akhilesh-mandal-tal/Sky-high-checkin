@@ -10,6 +10,7 @@ public record Seat(
         Long heldBySessionId,
         OffsetDateTime holdExpiresAt,
         Long confirmedSessionId,
+        Long cancelledBySessionId,
         long version
 ) {
     public Seat {
@@ -18,6 +19,9 @@ public record Seat(
         }
         if (state == null) {
             throw new IllegalArgumentException("state is required");
+        }
+        if (confirmedSessionId != null && cancelledBySessionId != null) {
+            throw new IllegalArgumentException("A seat cannot be both confirmed and cancelled at the same time.");
         }
     }
 
@@ -33,6 +37,7 @@ public record Seat(
         private Long heldBySessionId;
         private OffsetDateTime holdExpiresAt;
         private Long confirmedSessionId;
+        private Long cancelledBySessionId;
         private long version;
 
         public Builder id(long id) {
@@ -70,13 +75,18 @@ public record Seat(
             return this;
         }
 
+        public Builder cancelledBySessionId(Long cancelledBySessionId) {
+            this.cancelledBySessionId = cancelledBySessionId;
+            return this;
+        }
+
         public Builder version(long version) {
             this.version = version;
             return this;
         }
 
         public Seat build() {
-            return new Seat(id, flightId, seatNumber, state, heldBySessionId, holdExpiresAt, confirmedSessionId, version);
+            return new Seat(id, flightId, seatNumber, state, heldBySessionId, holdExpiresAt, confirmedSessionId, cancelledBySessionId, version);
         }
     }
 }
