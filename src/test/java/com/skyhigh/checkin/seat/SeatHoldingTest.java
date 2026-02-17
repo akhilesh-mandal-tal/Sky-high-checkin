@@ -10,6 +10,8 @@ import com.skyhigh.checkin.session.CheckInService;
 import com.skyhigh.checkin.session.api.CreateSessionRequest;
 import com.skyhigh.checkin.session.api.CreateSessionResponse;
 import com.skyhigh.checkin.session.model.SessionStatus;
+import com.skyhigh.checkin.flight.FlightRepository;
+import com.skyhigh.checkin.session.CheckInSessionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
 import java.time.Clock;
+import java.time.OffsetDateTime;
 
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,11 +41,23 @@ class SeatHoldingTest extends BaseIntegrationTest {
     @Autowired
     private Clock clock;
 
+    @Autowired
+    private FlightRepository flightRepository;
+
+    @Autowired
+    private CheckInSessionRepository sessionRepository;
+
     private long flightId;
 
     @BeforeEach
     void setUp() {
         flightId = 1L;
+        flightRepository.truncateFlightsTable();
+        sessionRepository.truncateCheckInSessionsTable();
+        seatRepository.truncateSeatsTable();
+
+        // Insert a default flight
+        flightRepository.insert(TestDataFactory.createFlight(flightId, "SH101", OffsetDateTime.now().plusHours(8)));
     }
 
     @Test
@@ -55,6 +70,7 @@ class SeatHoldingTest extends BaseIntegrationTest {
         CreateSessionResponse sessionResponse = CreateSessionResponse.builder().sessionId(sessionId).build();
 
         String seatNumber = "1A";
+        seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
 
         // When
         HoldSeatResponse response = checkInService.holdSeat(sessionResponse.sessionId(), flightId, seatNumber);
@@ -84,9 +100,11 @@ class SeatHoldingTest extends BaseIntegrationTest {
         CreateSessionResponse sessionResponse = CreateSessionResponse.builder().sessionId(sessionId).build();
 
         // Hold first seat
+        seatRepository.insert(TestDataFactory.createSeat(flightId, "1A", SeatState.AVAILABLE, null, null, null, null));
         checkInService.holdSeat(sessionResponse.sessionId(), flightId, "1A");
 
         // When - Hold different seat
+        seatRepository.insert(TestDataFactory.createSeat(flightId, "1B", SeatState.AVAILABLE, null, null, null, null));
         HoldSeatResponse response = checkInService.holdSeat(sessionResponse.sessionId(), flightId, "1B");
 
         // Then
@@ -114,6 +132,7 @@ class SeatHoldingTest extends BaseIntegrationTest {
         CreateSessionResponse sessionResponse = CreateSessionResponse.builder().sessionId(sessionId).build();
 
         String seatNumber = "1A";
+        seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
 
         // Hold seat first time
         HoldSeatResponse firstHold = checkInService.holdSeat(sessionResponse.sessionId(), flightId, seatNumber);
@@ -142,6 +161,7 @@ class SeatHoldingTest extends BaseIntegrationTest {
         CreateSessionResponse session2 = CreateSessionResponse.builder().sessionId(session2Id).build();
 
         // Session 1 holds seat 1A
+        seatRepository.insert(TestDataFactory.createSeat(flightId, "1A", SeatState.AVAILABLE, null, null, null, null));
         checkInService.holdSeat(session1.sessionId(), flightId, "1A");
 
         // When - Session 2 tries to hold the same seat
@@ -162,10 +182,12 @@ class SeatHoldingTest extends BaseIntegrationTest {
         CreateSessionResponse sessionResponse = CreateSessionResponse.builder().sessionId(sessionId).build();
 
         // Complete the session
+        seatRepository.insert(TestDataFactory.createSeat(flightId, "1A", SeatState.AVAILABLE, null, null, null, null));
         checkInService.holdSeat(sessionResponse.sessionId(), flightId, "1A");
         checkInService.confirmSeat(sessionResponse.sessionId());
 
         // When - Try to hold another seat
+        seatRepository.insert(TestDataFactory.createSeat(flightId, "1B", SeatState.AVAILABLE, null, null, null, null));
         // Then - Should fail
         assertThatThrownBy(() -> checkInService.holdSeat(sessionResponse.sessionId(), flightId, "1B"))
                 .isInstanceOf(ApiException.class)
@@ -183,6 +205,7 @@ class SeatHoldingTest extends BaseIntegrationTest {
         CreateSessionResponse session1 = CreateSessionResponse.builder().sessionId(session1Id).build();
 
         String seatNumber = "1A";
+        seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
         checkInService.holdSeat(session1.sessionId(), flightId, seatNumber);
 
         // Manually expire the hold by updating the database
@@ -213,6 +236,7 @@ class SeatHoldingTest extends BaseIntegrationTest {
         CreateSessionResponse sessionResponse = CreateSessionResponse.builder().sessionId(sessionId).build();
 
         String seatNumber = "1A";
+        seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
 
         // Complete full cycle: hold -> confirm -> cancel
         checkInService.holdSeat(sessionResponse.sessionId(), flightId, seatNumber);
@@ -237,6 +261,7 @@ class SeatHoldingTest extends BaseIntegrationTest {
         CreateSessionResponse session1 = CreateSessionResponse.builder().sessionId(session1Id).build();
 
         String seatNumber = "1A";
+        seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
 
         // Session 1 completes full cycle: hold -> confirm -> cancel
         checkInService.holdSeat(session1.sessionId(), flightId, seatNumber);

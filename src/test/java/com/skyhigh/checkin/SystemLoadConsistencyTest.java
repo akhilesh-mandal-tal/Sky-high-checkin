@@ -9,6 +9,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
+import com.skyhigh.checkin.flight.FlightRepository;
+import com.skyhigh.checkin.session.CheckInSessionRepository;
+import com.skyhigh.checkin.seat.SeatRepository;
+import com.skyhigh.checkin.seat.model.SeatState;
+import com.skyhigh.checkin.seat.model.Seat;
+import java.time.OffsetDateTime;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -32,6 +38,15 @@ class SystemLoadConsistencyTest extends BaseIntegrationTest {
     @Autowired
     private CheckInService checkInService;
 
+    @Autowired
+    private FlightRepository flightRepository;
+
+    @Autowired
+    private CheckInSessionRepository sessionRepository;
+
+    @Autowired
+    private SeatRepository seatRepository;
+
     private long flightId;
     private ExecutorService executor;
 
@@ -39,6 +54,12 @@ class SystemLoadConsistencyTest extends BaseIntegrationTest {
     void setUp() {
         flightId = 1L;
         executor = Executors.newFixedThreadPool(20); // High thread count for load testing
+        flightRepository.truncateFlightsTable();
+        sessionRepository.truncateCheckInSessionsTable();
+        seatRepository.truncateSeatsTable();
+
+        // Insert a default flight
+        flightRepository.insert(TestDataFactory.createFlight(flightId, "SH101", OffsetDateTime.now().plusHours(8)));
     }
 
     @Test
@@ -48,6 +69,11 @@ class SystemLoadConsistencyTest extends BaseIntegrationTest {
         int numberOfSessions = 50; // More sessions than available seats
         int availableSeats = 6; // From test data
         String[] seatNumbers = {"1A", "1B", "1C", "2A", "2B", "2C"};
+
+        // Insert initial seats
+        for (String seatNumber : seatNumbers) {
+            seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
+        }
 
         // Create all sessions upfront
         CreateSessionResponse[] sessions = IntStream.range(0, numberOfSessions)
@@ -112,6 +138,11 @@ class SystemLoadConsistencyTest extends BaseIntegrationTest {
         // Given - Mix of read (browse seat map) and write (hold seats) operations
         int numberOfOperations = 100;
         String[] seatNumbers = {"1A", "1B", "1C"};
+
+        // Insert initial seats
+        for (String seatNumber : seatNumbers) {
+            seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
+        }
 
         // Create some initial sessions
         CreateSessionResponse[] sessions = IntStream.range(0, 10)
@@ -197,6 +228,7 @@ class SystemLoadConsistencyTest extends BaseIntegrationTest {
 
                         // Try to hold a seat
                         String seatNumber = "1A"; // All compete for same seat
+                        seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
                         checkInService.holdSeat(session.sessionId(), flightId, seatNumber);
                         seatsHeld.incrementAndGet();
 
@@ -262,6 +294,7 @@ class SystemLoadConsistencyTest extends BaseIntegrationTest {
                                 case 0 -> checkInService.browseSeatMap(flightId); // Read
                                 case 1 -> {
                                     try {
+                                        seatRepository.insert(TestDataFactory.createSeat(flightId, "1A", SeatState.AVAILABLE, null, null, null, null));
                                         checkInService.holdSeat(session.sessionId(), flightId, "1A");
                                     } catch (Exception ignored) {}
                                 }

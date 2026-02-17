@@ -234,6 +234,28 @@ public class SeatRepository {
         );
     }
 
+    public void insert(Seat seat) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO seats (id, flight_id, seat_number, state, held_by_session_id, hold_expires_at, confirmed_session_id, cancelled_by_session_id, version, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                """,
+                seat.id(),
+                seat.flightId(),
+                seat.seatNumber(),
+                seat.state().name(),
+                seat.heldBySessionId(),
+                seat.holdExpiresAt(),
+                seat.confirmedSessionId(),
+                seat.cancelledBySessionId(),
+                seat.version()
+        );
+    }
+
+    public void truncateSeatsTable() {
+        jdbcTemplate.update("TRUNCATE TABLE seats RESTART IDENTITY CASCADE");
+    }
+
     private Seat mapRow(ResultSet rs, int rowNum) throws SQLException {
         return Seat.builder()
                 .id(rs.getLong("id"))

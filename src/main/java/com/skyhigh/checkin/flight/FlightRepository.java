@@ -1,5 +1,7 @@
 package com.skyhigh.checkin.flight;
 
+import com.skyhigh.checkin.flight.model.Flight;
+import java.time.OffsetDateTime;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -18,5 +20,23 @@ public class FlightRepository {
                 flightId
         );
         return count != null && count > 0;
+    }
+
+    public void insert(Flight flight) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO flights (id, code, departure_time, checkin_open, checkin_close)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                flight.id(),
+                flight.code(),
+                flight.departureTime(),
+                flight.checkinOpen(),
+                flight.checkinClose()
+        );
+    }
+
+    public void truncateFlightsTable() {
+        jdbcTemplate.update("TRUNCATE TABLE flights RESTART IDENTITY CASCADE");
     }
 }

@@ -2,6 +2,9 @@ package com.skyhigh.checkin;
 
 import com.github.javafaker.Faker;
 import com.skyhigh.checkin.session.api.CreateSessionRequest;
+import com.skyhigh.checkin.seat.model.Seat;
+import com.skyhigh.checkin.seat.model.SeatState;
+import com.skyhigh.checkin.flight.model.Flight;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -61,4 +64,32 @@ public class TestDataFactory {
     public static OffsetDateTime pastDateTime(int secondsAgo) {
         return OffsetDateTime.now().minusSeconds(secondsAgo);
     }
-}
+
+    /**
+     * Creates a seat with specified details.
+     */
+    public static Seat createSeat(long flightId, String seatNumber, SeatState state, Long heldBySessionId, OffsetDateTime holdExpiresAt, Long confirmedSessionId, Long cancelledBySessionId) {
+        return Seat.builder()
+                .id(UUID.randomUUID().getMostSignificantBits())
+                .flightId(flightId)
+                .seatNumber(seatNumber)
+                .state(state)
+                .heldBySessionId(heldBySessionId)
+                .holdExpiresAt(holdExpiresAt)
+                .confirmedSessionId(confirmedSessionId)
+                .cancelledBySessionId(cancelledBySessionId)
+                .build();
+    }
+
+    /**
+     * Creates a flight with specified details.
+     */
+    public static Flight createFlight(long id, String code, OffsetDateTime departureTime) {
+        return Flight.builder()
+                .id(id)
+                .code(code)
+                .departureTime(departureTime)
+                .checkinOpen(departureTime.minusHours(1))
+                .checkinClose(departureTime.plusHours(6))
+                .build();
+    }}

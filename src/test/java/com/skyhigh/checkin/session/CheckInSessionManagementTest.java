@@ -1,5 +1,7 @@
 package com.skyhigh.checkin.session;
 
+import java.time.OffsetDateTime;
+
 import com.skyhigh.checkin.BaseIntegrationTest;
 import com.skyhigh.checkin.TestDataFactory;
 import com.skyhigh.checkin.api.ApiException;
@@ -7,6 +9,8 @@ import com.skyhigh.checkin.session.api.CheckInSessionDetailsResponse;
 import com.skyhigh.checkin.session.api.CreateSessionRequest;
 import com.skyhigh.checkin.session.api.CreateSessionResponse;
 import com.skyhigh.checkin.session.model.SessionStatus;
+import com.skyhigh.checkin.flight.FlightRepository;
+import com.skyhigh.checkin.seat.SeatRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,12 +33,24 @@ class CheckInSessionManagementTest extends BaseIntegrationTest {
     @Autowired
     private CheckInSessionRepository sessionRepository;
 
+    @Autowired
+    private FlightRepository flightRepository;
+
+    @Autowired
+    private SeatRepository seatRepository;
+
     private long flightId;
 
     @BeforeEach
     void setUp() {
         // Use flight ID 1 from the test data
         flightId = 1L;
+        flightRepository.truncateFlightsTable();
+        sessionRepository.truncateCheckInSessionsTable();
+        seatRepository.truncateSeatsTable();
+
+        // Insert a default flight
+        flightRepository.insert(TestDataFactory.createFlight(flightId, "SH101", OffsetDateTime.now().plusHours(8)));
     }
 
     @Test

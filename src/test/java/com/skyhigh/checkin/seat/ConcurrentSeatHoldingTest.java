@@ -1,5 +1,7 @@
 package com.skyhigh.checkin.seat;
 
+import java.time.OffsetDateTime;
+
 import com.skyhigh.checkin.BaseIntegrationTest;
 import com.skyhigh.checkin.TestDataFactory;
 import com.skyhigh.checkin.api.ApiException;
@@ -14,6 +16,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.skyhigh.checkin.flight.FlightRepository;
+import com.skyhigh.checkin.session.CheckInSessionRepository;
+import com.skyhigh.checkin.seat.model.SeatState;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -39,6 +44,12 @@ class ConcurrentSeatHoldingTest extends BaseIntegrationTest {
     @Autowired
     private SeatRepository seatRepository;
 
+    @Autowired
+    private FlightRepository flightRepository;
+
+    @Autowired
+    private CheckInSessionRepository sessionRepository;
+
     private long flightId;
     private ExecutorService executor;
 
@@ -46,6 +57,12 @@ class ConcurrentSeatHoldingTest extends BaseIntegrationTest {
     void setUp() {
         flightId = 1L;
         executor = Executors.newFixedThreadPool(10);
+        flightRepository.truncateFlightsTable();
+        sessionRepository.truncateCheckInSessionsTable();
+        seatRepository.truncateSeatsTable();
+
+        // Insert a default flight
+        flightRepository.insert(TestDataFactory.createFlight(flightId, "SH101", OffsetDateTime.now().plusHours(8)));
     }
 
     @Test
@@ -54,6 +71,8 @@ class ConcurrentSeatHoldingTest extends BaseIntegrationTest {
         // Given - Create multiple sessions trying to hold the same seat
         String seatNumber = "1A";
         int numberOfConcurrentRequests = 20;
+
+        seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
 
         // Create sessions
         CreateSessionResponse[] sessions = IntStream.range(0, numberOfConcurrentRequests)
@@ -127,6 +146,7 @@ class ConcurrentSeatHoldingTest extends BaseIntegrationTest {
 
         for (int seatIndex = 0; seatIndex < seatNumbers.length; seatIndex++) {
             String seatNumber = seatNumbers[seatIndex];
+            seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
             for (int sessionOffset = 0; sessionOffset < sessionsPerSeat; sessionOffset++) {
                 int sessionIndex = seatIndex * sessionsPerSeat + sessionOffset;
                 futures[sessionIndex] = CompletableFuture.runAsync(() -> {
@@ -211,6 +231,7 @@ class ConcurrentSeatHoldingTest extends BaseIntegrationTest {
                     return CreateSessionResponse.builder().sessionId(sessionId).build();
                 })
                 .toArray(CreateSessionResponse[]::new);
+        seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
 
         // When - Mix of hold and confirm operations
         CompletableFuture<Void>[] futures = new CompletableFuture[10];

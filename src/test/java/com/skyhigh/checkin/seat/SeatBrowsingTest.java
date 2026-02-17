@@ -14,6 +14,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import com.skyhigh.checkin.flight.FlightRepository;
+import com.skyhigh.checkin.session.CheckInSessionRepository;
+import com.skyhigh.checkin.seat.model.SeatState;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -34,11 +37,29 @@ class SeatBrowsingTest extends BaseIntegrationTest {
     @Autowired
     private SeatRepository seatRepository;
 
+    @Autowired
+    private FlightRepository flightRepository;
+
+    @Autowired
+    private CheckInSessionRepository sessionRepository;
+
     private long flightId;
 
     @BeforeEach
     void setUp() {
         flightId = 1L;
+        flightRepository.truncateFlightsTable();
+        sessionRepository.truncateCheckInSessionsTable();
+        seatRepository.truncateSeatsTable();
+
+        // Insert a default flight
+        flightRepository.insert(TestDataFactory.createFlight(flightId, "SH101", OffsetDateTime.now().plusHours(8)));
+
+        // Insert initial seats
+        String[] seatNumbers = {"1A", "1B", "1C", "2A", "2B", "2C"};
+        for (String seatNumber : seatNumbers) {
+            seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
+        }
     }
 
     @Test
@@ -68,6 +89,7 @@ class SeatBrowsingTest extends BaseIntegrationTest {
         CreateSessionResponse sessionResponse = CreateSessionResponse.builder().sessionId(sessionId).build();
 
         String seatNumber = "1A";
+        seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
         checkInService.holdSeat(sessionResponse.sessionId(), flightId, seatNumber);
 
         // When - Browse seat map
@@ -105,6 +127,7 @@ class SeatBrowsingTest extends BaseIntegrationTest {
         CreateSessionResponse sessionResponse = CreateSessionResponse.builder().sessionId(sessionId).build();
 
         String seatNumber = "1A";
+        seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
         checkInService.holdSeat(sessionResponse.sessionId(), flightId, seatNumber);
         checkInService.confirmSeat(sessionResponse.sessionId());
 
@@ -131,6 +154,7 @@ class SeatBrowsingTest extends BaseIntegrationTest {
         CreateSessionResponse sessionResponse = CreateSessionResponse.builder().sessionId(sessionId).build();
 
         String seatNumber = "1A";
+        seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
         checkInService.holdSeat(sessionResponse.sessionId(), flightId, seatNumber);
         checkInService.confirmSeat(sessionResponse.sessionId());
         checkInService.cancelCheckIn(sessionResponse.sessionId());

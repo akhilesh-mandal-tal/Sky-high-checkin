@@ -1,5 +1,7 @@
 package com.skyhigh.checkin.session;
 
+import java.time.OffsetDateTime;
+
 import com.skyhigh.checkin.BaseIntegrationTest;
 import com.skyhigh.checkin.TestDataFactory;
 import com.skyhigh.checkin.api.ApiException;
@@ -8,6 +10,11 @@ import com.skyhigh.checkin.session.api.CreateSessionRequest;
 import com.skyhigh.checkin.session.api.CreateSessionResponse;
 import com.skyhigh.checkin.session.api.PayBaggageFeeResponse;
 import com.skyhigh.checkin.session.model.SessionStatus;
+import com.skyhigh.checkin.flight.FlightRepository;
+import com.skyhigh.checkin.session.CheckInSessionRepository;
+import com.skyhigh.checkin.seat.SeatRepository;
+import com.skyhigh.checkin.seat.model.Seat;
+import com.skyhigh.checkin.seat.model.SeatState;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.RepeatedTest;
@@ -31,11 +38,23 @@ class BaggagePaymentTest extends BaseIntegrationTest {
     @Autowired
     private CheckInSessionRepository sessionRepository;
 
+    @Autowired
+    private FlightRepository flightRepository;
+
+    @Autowired
+    private SeatRepository seatRepository;
+
     private long flightId;
 
     @BeforeEach
     void setUp() {
         flightId = 1L;
+        flightRepository.truncateFlightsTable();
+        sessionRepository.truncateCheckInSessionsTable();
+        seatRepository.truncateSeatsTable();
+
+        // Insert a default flight
+        flightRepository.insert(TestDataFactory.createFlight(flightId, "SH101", OffsetDateTime.now().plusHours(8)));
     }
 
     @Test
@@ -105,6 +124,7 @@ class BaggagePaymentTest extends BaseIntegrationTest {
 
         // Complete the session
         checkInService.holdSeat(sessionResponse.sessionId(), flightId, "1A");
+        seatRepository.insert(TestDataFactory.createSeat(flightId, "1A", SeatState.AVAILABLE, null, null, null, null));
         checkInService.confirmSeat(sessionResponse.sessionId());
 
         // When & Then - Try to add baggage
@@ -209,6 +229,7 @@ class BaggagePaymentTest extends BaseIntegrationTest {
         checkInService.addBaggage(sessionResponse.sessionId(), 30);
         // Hold a seat
         checkInService.holdSeat(sessionResponse.sessionId(), flightId, "1A");
+        seatRepository.insert(TestDataFactory.createSeat(flightId, "1A", SeatState.AVAILABLE, null, null, null, null));
 
         // When & Then - Try to confirm seat
         assertThatThrownBy(() -> checkInService.confirmSeat(sessionResponse.sessionId()))
@@ -229,6 +250,7 @@ class BaggagePaymentTest extends BaseIntegrationTest {
         // Add baggage and hold seat
         checkInService.addBaggage(sessionResponse.sessionId(), 30);
         checkInService.holdSeat(sessionResponse.sessionId(), flightId, "1A");
+        seatRepository.insert(TestDataFactory.createSeat(flightId, "1A", SeatState.AVAILABLE, null, null, null, null));
 
         // Pay baggage fee (may succeed or fail due to mock)
         PayBaggageFeeResponse paymentResponse = checkInService.payBaggageFee(sessionResponse.sessionId());

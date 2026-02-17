@@ -94,6 +94,10 @@ public class CheckInSessionRepository {
         );
     }
 
+    public void truncateCheckInSessionsTable() {
+        jdbcTemplate.update("TRUNCATE TABLE checkin_sessions RESTART IDENTITY CASCADE");
+    }
+
     private CheckInSession mapRow(ResultSet rs, int rowNum) throws SQLException {
         return CheckInSession.builder()
                 .id(rs.getLong("id"))

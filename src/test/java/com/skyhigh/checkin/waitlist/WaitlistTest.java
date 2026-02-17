@@ -1,5 +1,10 @@
 package com.skyhigh.checkin.waitlist;
 
+import com.skyhigh.checkin.seat.SeatRepository;
+
+import com.skyhigh.checkin.seat.SeatRepository;
+import java.time.OffsetDateTime;
+
 import com.skyhigh.checkin.BaseIntegrationTest;
 import com.skyhigh.checkin.TestDataFactory;
 import com.skyhigh.checkin.api.ApiException;
@@ -9,6 +14,10 @@ import com.skyhigh.checkin.session.CheckInService;
 import com.skyhigh.checkin.session.api.CreateSessionRequest;
 import com.skyhigh.checkin.session.api.CreateSessionResponse;
 import com.skyhigh.checkin.waitlist.api.JoinWaitlistResponse;
+import com.skyhigh.checkin.flight.FlightRepository;
+import com.skyhigh.checkin.session.CheckInSessionRepository;
+import com.skyhigh.checkin.seat.SeatRepository;
+import com.skyhigh.checkin.seat.SeatRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,11 +40,26 @@ class WaitlistTest extends BaseIntegrationTest {
     @Autowired
     private WaitlistService waitlistService;
 
+    @Autowired
+    private FlightRepository flightRepository;
+
+    @Autowired
+    private CheckInSessionRepository sessionRepository;
+
+    @Autowired
+    private SeatRepository seatRepository;
+
     private long flightId;
 
     @BeforeEach
     void setUp() {
         flightId = 1L;
+        flightRepository.truncateFlightsTable();
+        sessionRepository.truncateCheckInSessionsTable();
+        seatRepository.truncateSeatsTable();
+
+        // Insert a default flight
+        flightRepository.insert(TestDataFactory.createFlight(flightId, "SH101", OffsetDateTime.now().plusHours(8)));
     }
 
     @Test
@@ -46,6 +70,7 @@ class WaitlistTest extends BaseIntegrationTest {
         long holderSessionId = checkInService.createOrGetSession(
                 holderRequest.bookingId(), holderRequest.flightId(), holderRequest.passengerId());
         CreateSessionResponse holderSession = CreateSessionResponse.builder().sessionId(holderSessionId).build();
+        seatRepository.insert(TestDataFactory.createSeat(flightId, "1A", SeatState.AVAILABLE, null, null, null, null));
         checkInService.holdSeat(holderSession.sessionId(), flightId, "1A");
 
         // Waitlist joiner
@@ -76,6 +101,7 @@ class WaitlistTest extends BaseIntegrationTest {
         CreateSessionResponse waiterSession = CreateSessionResponse.builder().sessionId(waiterSessionId).build();
 
         String seatNumber = "1A";
+        seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
         JoinWaitlistResponse joinResponse = waitlistService.joinWaitlist(flightId, seatNumber, waiterSession.sessionId());
 
         // Verify waitlist entry is active
@@ -120,6 +146,7 @@ class WaitlistTest extends BaseIntegrationTest {
         long holderSessionId = checkInService.createOrGetSession(
                 holderRequest.bookingId(), holderRequest.flightId(), holderRequest.passengerId());
         CreateSessionResponse holderSession = CreateSessionResponse.builder().sessionId(holderSessionId).build();
+        seatRepository.insert(TestDataFactory.createSeat(flightId, "1A", SeatState.AVAILABLE, null, null, null, null));
         checkInService.holdSeat(holderSession.sessionId(), flightId, "1A");
 
         // When - Multiple sessions join waitlist
@@ -149,6 +176,7 @@ class WaitlistTest extends BaseIntegrationTest {
     void shouldAssignSeatsInFifoOrderFromWaitlist() {
         // Given - Multiple sessions join waitlist in order
         String seatNumber = "1A";
+        seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
 
         CreateSessionRequest[] requests = {
             TestDataFactory.createSessionRequest(flightId),
@@ -191,6 +219,7 @@ class WaitlistTest extends BaseIntegrationTest {
         CreateSessionResponse session = CreateSessionResponse.builder().sessionId(sessionId).build();
 
         String seatNumber = "1A";
+        seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
         waitlistService.joinWaitlist(flightId, seatNumber, session.sessionId());
 
         // When - Session is cancelled
@@ -209,6 +238,7 @@ class WaitlistTest extends BaseIntegrationTest {
         long holderSessionId = checkInService.createOrGetSession(
                 holderRequest.bookingId(), holderRequest.flightId(), holderRequest.passengerId());
         CreateSessionResponse holderSession = CreateSessionResponse.builder().sessionId(holderSessionId).build();
+        seatRepository.insert(TestDataFactory.createSeat(flightId, "1A", SeatState.AVAILABLE, null, null, null, null));
         checkInService.holdSeat(holderSession.sessionId(), flightId, "1A");
 
         CreateSessionRequest waiterRequest = TestDataFactory.createSessionRequest(flightId);
@@ -239,6 +269,7 @@ class WaitlistTest extends BaseIntegrationTest {
         long holderSessionId = checkInService.createOrGetSession(
                 holderRequest.bookingId(), holderRequest.flightId(), holderRequest.passengerId());
         CreateSessionResponse holderSession = CreateSessionResponse.builder().sessionId(holderSessionId).build();
+        seatRepository.insert(TestDataFactory.createSeat(flightId, "1A", SeatState.AVAILABLE, null, null, null, null));
         checkInService.holdSeat(holderSession.sessionId(), flightId, "1A");
 
         CreateSessionRequest waiterRequest = TestDataFactory.createSessionRequest(flightId);
@@ -272,6 +303,7 @@ class WaitlistTest extends BaseIntegrationTest {
 
         // Create waitlist entries for each seat
         for (String seatNumber : seatNumbers) {
+            seatRepository.insert(TestDataFactory.createSeat(flightId, seatNumber, SeatState.AVAILABLE, null, null, null, null));
             CreateSessionRequest waiterRequest = TestDataFactory.createSessionRequest(flightId);
             long waiterSessionId = checkInService.createOrGetSession(
                     waiterRequest.bookingId(), waiterRequest.flightId(), waiterRequest.passengerId());
