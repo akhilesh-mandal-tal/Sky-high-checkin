@@ -1,98 +1,132 @@
-# SkyHigh Core - Digital Check-In MVP
+# SkyHigh Check-in System
 
-SkyHigh Core is a correctness-first MVP backend for handling airline self check-in seat lifecycle with high-concurrency safety in a single-node environment.
+## Project Overview
+
+The SkyHigh Check-in System is a backend application designed to manage the self-check-in process for airline passengers. It focuses on providing a correct, concurrent, and efficient system for seat selection, baggage handling, and waitlist management within a single-node environment. The system ensures high-concurrency safety through transactional logic and deterministic mocked external dependencies, prioritizing correctness and a seamless user experience.
 
 ## MVP Scope
 
-### Included
-- Seat lifecycle: `AVAILABLE -> HELD -> CONFIRMED`, cancellation returns seat to `AVAILABLE`.
-- Hold TTL: 120 seconds with hybrid expiry (write-time guards + scheduled cleanup).
-- Concurrency-safe hold/confirm/cancel via conditional SQL updates in PostgreSQL.
-- Waitlist FIFO assignment on seat release.
-- Check-in states: `IN_PROGRESS`, `WAITING_FOR_PAYMENT`, `COMPLETED`, `FAILED`.
-- Mock baggage and mock payment integration.
-- Simple in-memory rate limiting for seat map endpoint (`429` on excess requests).
+### Included Features
+-   **Seat Lifecycle:** Manages seat states: `AVAILABLE -> HELD -> CONFIRMED`. Cancellation returns a seat to `AVAILABLE`.
+-   **Hold TTL:** Seats held for 120 seconds with hybrid expiry mechanisms (write-time guards + scheduled cleanup).
+-   **Concurrency Safety:** Ensures safe hold/confirm/cancel operations via conditional SQL updates in PostgreSQL.
+-   **Waitlist Management:** Implements FIFO (First-In, First-Out) assignment for waitlisted passengers when seats become available.
+-   **Check-in States:** Tracks check-in sessions through states: `IN_PROGRESS`, `WAITING_FOR_PAYMENT`, `COMPLETED`, `FAILED`.
+-   **Mock Integrations:** Includes mock baggage and mock payment integrations for development and testing.
+-   **Rate Limiting:** Simple in-memory rate limiting applied to the seat map endpoint (`429` response on excess requests).
 
-### Excluded (intentionally)
-- Real payment provider and real baggage hardware integration.
-- Distributed locking, cache layers, message brokers, and multi-node deployment logic.
-- Authentication/authorization and advanced security controls.
-- Notification infrastructure (assignment or block events are not part of MVP).
+### Excluded (intentionally for MVP)
+-   Real-world payment provider and baggage hardware integration.
+-   Distributed locking, cache layers, message brokers, and multi-node deployment logic.
+-   Comprehensive authentication/authorization and advanced security controls.
+-   Notification infrastructure for assignment or block events.
 
-These exclusions are safe for MVP because correctness is guaranteed by a single database with transactional logic and deterministic mocked external dependencies.
+These exclusions are deemed safe for the MVP phase as correctness is guaranteed by a single database with transactional logic and deterministic mocked external dependencies.
+
+## Architecture and Design Documents
+
+For a detailed understanding of the project, please refer to the following documents:
+
+-   **`PRD.md`**: Product Requirements Document, outlining the problem, goals, key users, and non-functional requirements.
+-   **`PROJECT_STRUCTURE.md`**: Explains the project's directory structure and the purpose of each module.
+-   **`WORKFLOW_DESIGN.md`**: Details the primary workflows (Passenger Check-in, Seat Hold/Release, Waitlist Processing) with flow diagrams and a description of the database schema.
+-   **`ARCHITECTURE.md`**: Describes the high-level architecture, component breakdown, data flow, and scalability considerations.
+-   **`API-SPECIFICATION.yml`**: The OpenAPI specification for the REST API endpoints.
 
 ## Internal vs External Boundary
 
 ### Internal (SkyHigh Core)
-- Seat lifecycle orchestration and state transitions.
-- Session state machine transitions.
-- Waitlist ordering and assignment.
-- Hold expiry and cleanup scheduler.
-- Seat map rate limit enforcement.
+-   Seat lifecycle orchestration and state transitions.
+-   Session state machine transitions.
+-   Waitlist ordering and assignment.
+-   Hold expiry and cleanup scheduler.
+-   Seat map rate limit enforcement.
 
 ### External (Mocked)
-- `PaymentGateway` (stateless 80/20 success-failure simulation, no DB).
-- `BaggageService` (deterministic fee calculation, no DB).
+-   `PaymentGateway`: A stateless 80/20 success-failure simulation, without database persistence.
+-   `BaggageService`: Provides deterministic fee calculation, without database persistence.
 
-Only SkyHigh Core mutates seat/session/waitlist data.
+Only SkyHigh Core is responsible for mutating seat/session/waitlist data.
 
 ## State Machines
 
 ### Seat
-- `AVAILABLE -> HELD -> CONFIRMED`
-- `HELD -> AVAILABLE` when expired
-- `CONFIRMED -> AVAILABLE` on cancellation
+-   `AVAILABLE -> HELD -> CONFIRMED`
+-   `HELD -> AVAILABLE` when expired
+-   `CONFIRMED -> AVAILABLE` on cancellation
 
 ### Check-In Session
-- Start in `IN_PROGRESS`
-- `IN_PROGRESS -> WAITING_FOR_PAYMENT` when overweight baggage is added
-- `WAITING_FOR_PAYMENT -> IN_PROGRESS` on payment success (resume flow)
-- `WAITING_FOR_PAYMENT -> FAILED` on payment failure
-- `IN_PROGRESS -> COMPLETED` on successful seat confirmation
+-   Starts in `IN_PROGRESS`
+-   Transitions to `WAITING_FOR_PAYMENT` when overweight baggage is added.
+-   Returns to `IN_PROGRESS` on successful payment (resumes flow).
+-   Transitions to `FAILED` on payment failure.
+-   Moves to `COMPLETED` on successful seat confirmation.
 
 ## Concurrency and Expiration Strategy
 
-- Seat hold uses one conditional update with state predicates.
-- Confirmation requires same session ownership and `hold_expires_at > now()`.
-- Waitlist assignment uses FIFO selection with `FOR UPDATE SKIP LOCKED`.
-- Expiration uses:
-  - write-time expiration checks for correctness
-  - scheduler every 3 seconds for operational cleanup and waitlist wake-up
+-   **Seat Hold:** Uses conditional updates with state predicates to ensure atomicity.
+-   **Confirmation:** Requires the same session ownership and a valid `hold_expires_at` timestamp.
+-   **Waitlist Assignment:** Employs FIFO selection with `FOR UPDATE SKIP LOCKED` for concurrent safety.
+-   **Expiration:**
+    -   Write-time expiration checks ensure correctness.
+    -   A scheduler runs every 3 seconds for operational cleanup and waitlist processing.
 
-## API List
+## API Endpoints
 
-- `GET /flights/{flightId}/seats`
-- `POST /flights/{flightId}/seats/{seatNumber}/hold`
-- `POST /checkin/{sessionId}/confirm`
-- `POST /checkin/{sessionId}/cancel`
-- `POST /checkin/{sessionId}/baggage`
-- `POST /checkin/{sessionId}/payment`
-- `POST /flights/{flightId}/waitlist`
+The following REST API endpoints are available:
 
-OpenAPI spec is at `openapi.yaml`.
+-   `GET /flights/{flightId}/seats`
+-   `POST /flights/{flightId}/seats/{seatNumber}/hold`
+-   `POST /checkin/{sessionId}/confirm`
+-   `POST /checkin/{sessionId}/cancel`
+-   `POST /checkin/{sessionId}/baggage`
+-   `POST /checkin/{sessionId}/payment`
+-   `POST /flights/{flightId}/waitlist`
 
-## Local Run (Single Command)
+The complete OpenAPI specification can be found in `API-SPECIFICATION.yml`.
+
+## Getting Started
+
+### Prerequisites
+
+-   Docker and Docker Compose installed on your system.
+-   Maven (if you plan to build the project manually outside of Docker).
+
+### Database Setup
+
+The project uses PostgreSQL. The `docker-compose.yml` file handles the database setup automatically. On application startup, `schema.sql` is used to drop and recreate the database schema, and `data.sql` populates it with initial seed data.
+
+### Running the Application (with Docker Compose)
+
+To set up the database and run the Spring Boot application along with any background workers, execute the following command in the project root directory:
 
 ```bash
 docker compose up --build
 ```
 
-The app starts on `http://localhost:8080` and PostgreSQL on `localhost:5432`.
-Schema is dropped and recreated on startup via `schema.sql`, then seeded with `data.sql`.
+This command will:
+1.  Build the Docker image for the Spring Boot application (if not already built or if changes are detected).
+2.  Start a PostgreSQL database container.
+3.  Start the Spring Boot application container.
 
-## Seed Data
+The application will be accessible at `http://localhost:8080` and the PostgreSQL database will be running on `localhost:5432`.
 
-- Flight: `id=1`, `code=SH101`
-- Seats: `1A`, `1B`, `1C`, `2A`, `2B`, `2C` all initially `AVAILABLE`
+### Seed Data
+
+The `data.sql` script provides initial data for testing:
+-   **Flight:** `id=1`, `code=SH101`
+-   **Seats:** `1A`, `1B`, `1C`, `2A`, `2B`, `2C` (all initially `AVAILABLE`)
 
 ## Quick Verification Scenarios
 
-1. **Seat race**: send simultaneous hold requests for same seat; expect one success, others `409`.
-2. **Hold expiry**: hold a seat, wait >120s, then confirm; expect `410 HOLD_EXPIRED`.
-3. **Waitlist assignment**: join waitlist for a busy seat, then cancel confirmed holder; next FIFO entry becomes `ASSIGNED` and receives a hold.
-4. **Payment pause/resume**:
-   - add overweight baggage (`>25kg`) => `WAITING_FOR_PAYMENT`
-   - call payment endpoint:
-     - success => session returns to `IN_PROGRESS`
-     - failure => session becomes `FAILED`
-5. **Rate limit**: issue rapid requests to seat map endpoint from same source; expect temporary `429`.
+You can test the core functionalities with the following scenarios:
+
+1.  **Seat Race:** Send simultaneous hold requests for the same seat. Expect one request to succeed and others to return a `409` conflict status.
+2.  **Hold Expiry:** Hold a seat, wait for more than 120 seconds, and then attempt to confirm it. Expect a `410 HOLD_EXPIRED` status.
+3.  **Waitlist Assignment:** Join the waitlist for a seat that is currently busy. Then, cancel the confirmed holder of that seat. The next FIFO entry on the waitlist should become `ASSIGNED` and receive a hold.
+4.  **Payment Pause/Resume:**
+    -   Add overweight baggage (`>25kg`) to a check-in session. The session should transition to `WAITING_FOR_PAYMENT`.
+    -   Call the payment endpoint:
+        -   Upon success, the session should return to `IN_PROGRESS`.
+        -   Upon failure, the session should transition to `FAILED`.
+5.  **Rate Limit:** Issue rapid requests to the seat map endpoint from the same source. Expect temporary `429` (Too Many Requests) responses.
